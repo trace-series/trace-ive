@@ -10947,6 +10947,7 @@ function showView(name) {
   if (name === 'feed') loadFeed();
   if (name === 'route') { try { tpOnShow(); } catch(e) { console.warn('planner error:', e); } refreshRouteStatus().then(loadSavedRoutes); }
   if (name === 'ranking') {
+    buildOshiRanking();
     rankingMemberFilter = (typeof activeMember !== 'undefined' && activeMember) ? activeMember : 'all';
     loadFounderCount();
     renderSpotRanking(currentRankingPeriod);
@@ -12894,8 +12895,17 @@ function buildOshiRanking() {
     const myOshi2 = oshi2;
     const medals = ['🥇', '🥈', '🥉'];
 
-    // メンバー同士の順位は付けず、GROUP_CONFIGの並び順のまま表示
-    wrap.innerHTML = GROUP_CONFIG.members.map(function(m) {
+    // 自分の推し（1推し→2推し）を一番上に。上位ファンがまだいないメンバーは最後に1枚にまとめる（2026-12-02）
+    const ordered = GROUP_CONFIG.members.slice().sort(function(a, b) {
+      const rank = function(m) { return m.name === myOshi1 ? 0 : m.name === myOshi2 ? 1 : 2; };
+      return rank(a) - rank(b);
+    });
+    const shown = ordered.filter(function(m) {
+      return (topFansByMember[m.name] || []).length > 0 || m.name === myOshi1 || m.name === myOshi2;
+    });
+    const waiting = ordered.filter(function(m) { return shown.indexOf(m) < 0; });
+
+    wrap.innerHTML = shown.map(function(m) {
       const isMyOshi1 = myOshi1 === m.name;
       const isMyOshi2 = myOshi2 === m.name;
       const oshiBadge = isMyOshi1
@@ -12912,7 +12922,7 @@ function buildOshiRanking() {
               + '<span style="font-size:11px;color:var(--text-mid);">' + f.count + '件</span>'
               + '</div>';
           }).join('')
-        : '<div style="color:var(--text-light);font-size:12px;">推しファンの巡礼データが集まるとランキングが表示されます 🌸</div>';
+        : '<div style="color:var(--text-mid);font-size:12px;line-height:1.7;text-align:center;">まだ誰もいません。<br><b style="color:var(--purple-deep);">あなたが最初の' + escHtml(m.name) + '推しファンになれます</b> 🌸</div>';
 
       return `
       <div style="background:#fff;border-radius:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(61,26,94,0.08);overflow:hidden;">
@@ -12929,7 +12939,14 @@ function buildOshiRanking() {
           ${bodyHtml}
         </div>
       </div>`;
-    }).join('');
+    }).join('') + (waiting.length ? (
+      '<div style="background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 2px 10px rgba(61,26,94,0.08);">'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px;">'
+      + waiting.map(function(m) { return '<span style="font-size:13px;font-weight:700;color:var(--purple-deep);white-space:nowrap;">' + (MEMBER_ICONS[m.name] || '💜') + ' ' + escHtml(m.name) + '</span>'; }).join('')
+      + '</div>'
+      + '<div style="font-size:12px;color:var(--text-mid);line-height:1.7;">まだ上位ファンがいません。推しに設定して巡礼すると、<b style="color:var(--purple-deep);">最初の推しファン</b>としてここに載ります 🌸</div>'
+      + '</div>'
+    ) : '');
   }).catch(function(e) {
     console.warn('oshi ranking error:', e);
     wrap.innerHTML = '<div style="text-align:center;padding:30px;color:#f87171;">読み込みエラー</div>';
